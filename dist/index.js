@@ -1159,8 +1159,8 @@ function commandExists(cmd) {
 }
 async function installBinary(spinner) {
   const installDir = "/usr/local/bin";
+  const localBinDir = join(homedir(), ".local", "bin");
   const binaryName = "wisprarch";
-  const binaryPath = join(installDir, binaryName);
   const osType = platform();
   const archType = arch();
   let targetId;
@@ -1176,8 +1176,9 @@ async function installBinary(spinner) {
     throw new Error(`Unsupported platform: ${osType}-${archType}`);
   }
   spinner.message("Downloading latest release...");
-  const releaseUrl = `https://github.com/wisprarch/wisprarch/releases/latest/download/wisprarch-${targetId}.tar.gz`;
+  const releaseUrl = `https://github.com/itisyb/wisprarch/releases/latest/download/wisprarch-${targetId}.tar.gz`;
   const tempDir = join(homedir(), ".cache", "wisprarch-install");
+  const repoDir = join(tempDir, "wisprarch-repo");
   mkdirSync(tempDir, { recursive: true });
   const tarPath = join(tempDir, "wisprarch.tar.gz");
   try {
@@ -1191,29 +1192,56 @@ async function installBinary(spinner) {
     execSync(`tar -xzf "${tarPath}" -C "${tempDir}"`, { stdio: "ignore" });
     spinner.message("Installing binary (may require sudo)...");
     const extractedBinary = join(tempDir, "wisprarch");
-    if (existsSync(extractedBinary)) {
-      try {
-        execSync(`sudo cp "${extractedBinary}" "${binaryPath}"`, { stdio: "inherit" });
-        execSync(`sudo chmod +x "${binaryPath}"`, { stdio: "ignore" });
-      } catch {
-        execSync(`cp "${extractedBinary}" "${join(homedir(), ".local", "bin", binaryName)}"`, {
-          stdio: "ignore"
-        });
-        M2.warn(`Installed to ~/.local/bin (add to PATH if needed)`);
-      }
-    }
+    await installBinaryFile(extractedBinary, installDir, localBinDir, binaryName);
     execSync(`rm -rf "${tempDir}"`, { stdio: "ignore" });
   } catch (error) {
     M2.warn("Could not download pre-built binary. Building from source...");
-    spinner.message("Building from source (this may take a few minutes)...");
-    try {
-      execSync("cargo build --release", { stdio: "ignore", cwd: process.cwd() });
-      const builtBinary = join(process.cwd(), "target", "release", "wisprarch");
-      execSync(`sudo cp "${builtBinary}" "${binaryPath}"`, { stdio: "inherit" });
-      execSync(`sudo chmod +x "${binaryPath}"`, { stdio: "ignore" });
-    } catch (buildError) {
-      throw new Error("Failed to install binary. Please build manually with: cargo build --release");
+    if (!commandExists("cargo")) {
+      M2.error("Rust/Cargo not found. Install from https://rustup.rs");
+      throw new Error("Cargo is required to build from source");
     }
+    spinner.message("Cloning repository...");
+    execSync(`rm -rf "${repoDir}"`, { stdio: "ignore" });
+    try {
+      execSync(`git clone --depth 1 https://github.com/itisyb/wisprarch.git "${repoDir}"`, {
+        stdio: "ignore"
+      });
+    } catch {
+      throw new Error("Failed to clone repository. Check your internet connection.");
+    }
+    spinner.message("Building from source (this may take 2-3 minutes)...");
+    try {
+      execSync("cargo build --release", {
+        stdio: "ignore",
+        cwd: repoDir,
+        timeout: 600000
+      });
+      const builtBinary = join(repoDir, "target", "release", "wisprarch");
+      await installBinaryFile(builtBinary, installDir, localBinDir, binaryName);
+      execSync(`rm -rf "${tempDir}"`, { stdio: "ignore" });
+    } catch (buildError) {
+      M2.error("Build failed. Try manually:");
+      console.log(import_picocolors3.default.dim(`  git clone https://github.com/itisyb/wisprarch.git`));
+      console.log(import_picocolors3.default.dim(`  cd wisprarch && cargo build --release`));
+      console.log(import_picocolors3.default.dim(`  sudo cp target/release/wisprarch /usr/local/bin/`));
+      throw new Error("Build failed");
+    }
+  }
+}
+async function installBinaryFile(sourcePath, systemDir, userDir, binaryName) {
+  if (!existsSync(sourcePath)) {
+    throw new Error(`Binary not found at ${sourcePath}`);
+  }
+  try {
+    execSync(`sudo cp "${sourcePath}" "${join(systemDir, binaryName)}"`, { stdio: "pipe" });
+    execSync(`sudo chmod +x "${join(systemDir, binaryName)}"`, { stdio: "ignore" });
+    M2.success(`Installed to ${systemDir}/${binaryName}`);
+  } catch {
+    mkdirSync(userDir, { recursive: true });
+    execSync(`cp "${sourcePath}" "${join(userDir, binaryName)}"`, { stdio: "ignore" });
+    execSync(`chmod +x "${join(userDir, binaryName)}"`, { stdio: "ignore" });
+    M2.warn(`Installed to ${userDir}/${binaryName}`);
+    M2.info(`Add to PATH: export PATH="$HOME/.local/bin:$PATH"`);
   }
 }
 async function createConfig(config) {

@@ -1196,23 +1196,30 @@ async function installBinary(spinner) {
     execSync(`rm -rf "${tempDir}"`, { stdio: "ignore" });
   } catch (error) {
     M2.warn("Could not download pre-built binary. Building from source...");
+    if (!commandExists("git")) {
+      M2.error("Git not found. Install with: sudo pacman -S git");
+      throw new Error("Git is required");
+    }
     if (!commandExists("cargo")) {
-      M2.error("Rust/Cargo not found. Install from https://rustup.rs");
+      M2.error("Rust/Cargo not found.");
+      console.log(import_picocolors3.default.cyan("  Install Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"));
+      console.log(import_picocolors3.default.dim("  Then restart your terminal and try again."));
       throw new Error("Cargo is required to build from source");
     }
     spinner.message("Cloning repository...");
     execSync(`rm -rf "${repoDir}"`, { stdio: "ignore" });
     try {
       execSync(`git clone --depth 1 https://github.com/itisyb/wisprarch.git "${repoDir}"`, {
-        stdio: "ignore"
+        stdio: "pipe"
       });
-    } catch {
+    } catch (cloneErr) {
+      M2.error(`Clone failed: ${cloneErr.message}`);
       throw new Error("Failed to clone repository. Check your internet connection.");
     }
     spinner.message("Building from source (this may take 2-3 minutes)...");
     try {
       execSync("cargo build --release", {
-        stdio: "ignore",
+        stdio: "pipe",
         cwd: repoDir,
         timeout: 600000
       });
@@ -1220,11 +1227,13 @@ async function installBinary(spinner) {
       await installBinaryFile(builtBinary, installDir, localBinDir, binaryName);
       execSync(`rm -rf "${tempDir}"`, { stdio: "ignore" });
     } catch (buildError) {
-      M2.error("Build failed. Try manually:");
+      M2.error(`Build failed: ${buildError.message}`);
+      console.log();
+      console.log(import_picocolors3.default.yellow("Try manually:"));
       console.log(import_picocolors3.default.dim(`  git clone https://github.com/itisyb/wisprarch.git`));
       console.log(import_picocolors3.default.dim(`  cd wisprarch && cargo build --release`));
       console.log(import_picocolors3.default.dim(`  sudo cp target/release/wisprarch /usr/local/bin/`));
-      throw new Error("Build failed");
+      throw new Error("Build failed - see errors above");
     }
   }
 }

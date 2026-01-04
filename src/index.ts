@@ -421,8 +421,15 @@ async function installBinary(spinner: ReturnType<typeof p.spinner>): Promise<voi
 	} catch (error) {
 		p.log.warn("Could not download pre-built binary. Building from source...");
 		
+		if (!commandExists("git")) {
+			p.log.error("Git not found. Install with: sudo pacman -S git");
+			throw new Error("Git is required");
+		}
+
 		if (!commandExists("cargo")) {
-			p.log.error("Rust/Cargo not found. Install from https://rustup.rs");
+			p.log.error("Rust/Cargo not found.");
+			console.log(pc.cyan("  Install Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"));
+			console.log(pc.dim("  Then restart your terminal and try again."));
 			throw new Error("Cargo is required to build from source");
 		}
 
@@ -431,9 +438,10 @@ async function installBinary(spinner: ReturnType<typeof p.spinner>): Promise<voi
 		
 		try {
 			execSync(`git clone --depth 1 https://github.com/itisyb/wisprarch.git "${repoDir}"`, { 
-				stdio: "ignore" 
+				stdio: "pipe" 
 			});
-		} catch {
+		} catch (cloneErr: any) {
+			p.log.error(`Clone failed: ${cloneErr.message}`);
 			throw new Error("Failed to clone repository. Check your internet connection.");
 		}
 
@@ -441,7 +449,7 @@ async function installBinary(spinner: ReturnType<typeof p.spinner>): Promise<voi
 
 		try {
 			execSync("cargo build --release", { 
-				stdio: "ignore", 
+				stdio: "pipe", 
 				cwd: repoDir,
 				timeout: 600000 
 			});
@@ -450,12 +458,14 @@ async function installBinary(spinner: ReturnType<typeof p.spinner>): Promise<voi
 			await installBinaryFile(builtBinary, installDir, localBinDir, binaryName);
 			
 			execSync(`rm -rf "${tempDir}"`, { stdio: "ignore" });
-		} catch (buildError) {
-			p.log.error("Build failed. Try manually:");
+		} catch (buildError: any) {
+			p.log.error(`Build failed: ${buildError.message}`);
+			console.log();
+			console.log(pc.yellow("Try manually:"));
 			console.log(pc.dim(`  git clone https://github.com/itisyb/wisprarch.git`));
 			console.log(pc.dim(`  cd wisprarch && cargo build --release`));
 			console.log(pc.dim(`  sudo cp target/release/wisprarch /usr/local/bin/`));
-			throw new Error("Build failed");
+			throw new Error("Build failed - see errors above");
 		}
 	}
 }

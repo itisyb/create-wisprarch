@@ -912,9 +912,17 @@ var PROVIDERS = [
 ];
 var KEYBIND_PRESETS = [
   { value: "super-r", label: "Super + R", keys: { mod: "SUPER", key: "R" } },
-  { value: "super-shift-r", label: "Super + Shift + R", keys: { mod: "SUPER SHIFT", key: "R" } },
+  {
+    value: "super-shift-r",
+    label: "Super + Shift + R",
+    keys: { mod: "SUPER SHIFT", key: "R" }
+  },
   { value: "super-v", label: "Super + V", keys: { mod: "SUPER", key: "V" } },
-  { value: "ctrl-shift-space", label: "Ctrl + Shift + Space", keys: { mod: "CTRL SHIFT", key: "SPACE" } },
+  {
+    value: "ctrl-shift-space",
+    label: "Ctrl + Shift + Space",
+    keys: { mod: "CTRL SHIFT", key: "SPACE" }
+  },
   { value: "custom", label: "Custom keybind...", keys: null }
 ];
 async function main() {
@@ -1028,7 +1036,11 @@ async function runPrompts() {
       { value: "zh", label: "Chinese" },
       { value: "ja", label: "Japanese" },
       { value: "ko", label: "Korean" },
-      { value: "auto", label: "Auto-detect", hint: "Let the model detect the language" }
+      {
+        value: "auto",
+        label: "Auto-detect",
+        hint: "Let the model detect the language"
+      }
     ]
   });
   if (pD(language)) {
@@ -1133,9 +1145,18 @@ async function checkRequirements() {
   const found = [];
   const missing = [];
   const tools = [
-    { name: "wtype", message: "Install with: sudo pacman -S wtype (for auto-paste)" },
-    { name: "ydotool", message: "Install with: sudo pacman -S ydotool (alternative for auto-paste)" },
-    { name: "wl-copy", message: "Install with: sudo pacman -S wl-clipboard (for clipboard)" },
+    {
+      name: "wtype",
+      message: "Install with: sudo pacman -S wtype (for auto-paste)"
+    },
+    {
+      name: "ydotool",
+      message: "Install with: sudo pacman -S ydotool (alternative for auto-paste)"
+    },
+    {
+      name: "wl-copy",
+      message: "Install with: sudo pacman -S wl-clipboard (for clipboard)"
+    },
     { name: "curl", message: "Install with: sudo pacman -S curl" }
   ];
   for (const tool of tools) {
@@ -1161,6 +1182,22 @@ async function installBinary(spinner) {
   const installDir = "/usr/local/bin";
   const localBinDir = join(homedir(), ".local", "bin");
   const binaryName = "wisprarch";
+  if (commandExists("wisprarch")) {
+    M2.success("wisprarch binary already installed");
+    return;
+  }
+  const possibleLocalPaths = [
+    join(process.cwd(), "target", "release", "wisprarch"),
+    join(process.cwd(), "..", "target", "release", "wisprarch"),
+    join(process.cwd(), "..", "..", "target", "release", "wisprarch")
+  ];
+  for (const localBinary of possibleLocalPaths) {
+    if (existsSync(localBinary)) {
+      spinner.message("Found local build, installing...");
+      await installBinaryFile(localBinary, installDir, localBinDir, binaryName);
+      return;
+    }
+  }
   const osType = platform();
   const archType = arch();
   let targetId;
@@ -1242,12 +1279,18 @@ async function installBinaryFile(sourcePath, systemDir, userDir, binaryName) {
     throw new Error(`Binary not found at ${sourcePath}`);
   }
   try {
-    execSync(`sudo cp "${sourcePath}" "${join(systemDir, binaryName)}"`, { stdio: "pipe" });
-    execSync(`sudo chmod +x "${join(systemDir, binaryName)}"`, { stdio: "ignore" });
+    execSync(`sudo cp "${sourcePath}" "${join(systemDir, binaryName)}"`, {
+      stdio: "pipe"
+    });
+    execSync(`sudo chmod +x "${join(systemDir, binaryName)}"`, {
+      stdio: "ignore"
+    });
     M2.success(`Installed to ${systemDir}/${binaryName}`);
   } catch {
     mkdirSync(userDir, { recursive: true });
-    execSync(`cp "${sourcePath}" "${join(userDir, binaryName)}"`, { stdio: "ignore" });
+    execSync(`cp "${sourcePath}" "${join(userDir, binaryName)}"`, {
+      stdio: "ignore"
+    });
     execSync(`chmod +x "${join(userDir, binaryName)}"`, { stdio: "ignore" });
     M2.warn(`Installed to ${userDir}/${binaryName}`);
     M2.info(`Add to PATH: export PATH="$HOME/.local/bin:$PATH"`);
